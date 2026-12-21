@@ -70,9 +70,12 @@ export const getLessons = (date) =>
   cached(`lessons:${date}`, 2 * 60_000, async () => {
     const branches = (await getBranches()).filter((b) => b.is_active);
     const out = [];
+    // Без явного status API отдаёт только проведённые уроки, поэтому запланированные (1) и проведённые (3) берём отдельно.
     for (const b of branches) {
-      const items = await allPages(`/${b.id}/lesson/index`, { date_from: date, date_to: date });
-      for (const l of items) out.push({ ...l, branch_id: l.branch_id ?? b.id });
+      for (const status of [1, 3]) {
+        const items = await allPages(`/${b.id}/lesson/index`, { date_from: date, date_to: date, status });
+        for (const l of items) out.push({ ...l, branch_id: l.branch_id ?? b.id });
+      }
     }
     return out;
   });
