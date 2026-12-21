@@ -1,0 +1,68 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { STATUS_NEEDED } from './parser.js';
+
+const PENDING = path.resolve('data', 'pending.jsonl');
+
+export function buildPayload(record, meta) {
+  const norm = (s = '') => s.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
+  return {
+    ...record,
+    key2: `${norm(record.trainer)}|${record.date}`,
+    statusNeeded: STATUS_NEEDED,
+    chat: meta.chat,
+    sender: meta.sender,
+    receivedAt: meta.receivedAt,
+    text: meta.text,
+  };
+}
+
+async function send(payload) {
+  const url = process.env.SHEETS_URL;
+  const token = process.env.SHEETS_TOKEN;
+  if (!url || !token) throw new Error('SHEETS_URL / SHEETS_TOKEN не заданы в .env');
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token, record: payload }),
+    redirect: 'follow',
+  });
+  const body = await res.json();
+  if (!body.ok) throw new Error(body.error || 'unknown sheets error');
+  return body.action;
+}
+
+function readPending() {
+  if (!fs.existsSync(PENDING)) return [];
+  return fs.readFileSync(PENDING, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+function writePending(items) {
+  fs.mkdirSync(path.dirname(PENDING), { recursive: true });
+  fs.writeFileSync(PENDING, items.map((i) => JSON.stringify(i)).join('\n') + (items.length ? '\n' : ''));
+}
+
+export async function saveRecord(payload, log) {
+  try {
+    const action = await send(payload);
+    log.info(`Таблица: ${action} (${payload.trainer}, ${payload.date})`);
+  } catch (err) {
+    log.error(`Не удалось записать в таблицу: ${err.message}. Сохранено в очередь.`);
+    writePending([...readPending(), payload]);
+  }
+}
+
+export async function flushPending(log) {
+  const items = readPending();
+  if (!items.length) return;
+  const left = [];
+  for (const item of items) {
+    try {
+      await send(item);
+    } catch {
+      left.push(item);
+    }
+  }
+  writePending(left);
+  log.info(`Очередь: отправлено ${items.length - left.length}, осталось ${left.length}`);
+}

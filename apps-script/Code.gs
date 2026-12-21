@@ -1,0 +1,193 @@
+var SHEET_NAME = 'Замены';
+var TOKEN = 'ВАШ_ТОКЕН';
+var TZ = 'Asia/Almaty';
+var STATUS_NEEDED = 'Ищем замену';
+var STATUS_FOUND = 'Замена найдена';
+var STATUS_OTHER = 'Не замена';
+var STATUS_CHECK = 'Проверить';
+var COLORS = {
+  red: '#f4c7c3', yellow: '#fff2cc', green: '#b7e1cd', gray: '#d9d9d9', blue: '#c9e4f7'
+};
+var LEGEND = [
+  ['red', 'Красный — замены нет, до урока меньше суток'],
+  ['yellow', 'Жёлтый — замены нет, до урока больше суток'],
+  ['green', 'Зелёный — замена найдена'],
+  ['gray', 'Серый — сообщение со словом «замена», но это не заявка и не подтверждение (записано на всякий случай)'],
+  ['blue', 'Голубой — нейросеть не ответила, сообщение нужно проверить вручную']
+];
+var HEADERS = [
+  'Получено', 'Обновлено', 'Чат', 'Тренер', 'Заменяющий тренер', 'Дата замены', 'Время',
+  'Филиал', 'Предмет', 'Причина', 'Группа', 'Статус', 'Кто искал', 'Кто нашёл',
+  'Текст заявки', 'Текст подтверждения', 'Начало', 'Ключ', 'Ключ2'
+];
+var COL = {};
+HEADERS.forEach(function (h, i) { COL[h] = i; });
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var data = JSON.parse(e.postData.contents);
+    if (data.token !== TOKEN) return json({ ok: false, error: 'bad token' });
+    return json({ ok: true, action: upsert(data.record) });
+  } catch (err) {
+    return json({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function doGet() {
+  return json({ ok: true, service: 'whatsapp-replacements' });
+}
+
+function json(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function colLetter(n) {
+  var s = '';
+  while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
+function startDate(date, time) {
+  var m = String(date || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (!m) return '';
+  var t = String(time || '').match(/^(\d{2}:\d{2})/);
+  return Utilities.parseDate(date + ' ' + (t ? t[1] : '00:00'), TZ, 'dd.MM.yyyy HH:mm');
+}
+
+function applyColors(sh) {
+  var st = '$' + colLetter(COL['Статус'] + 1) + '2';
+  var start = '$' + colLetter(COL['Начало'] + 1) + '2';
+  var range = sh.getRange('A2:' + colLetter(HEADERS.length));
+  function rule(formula, color) {
+    return SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied(formula).setBackground(color).setRanges([range]).build();
+  }
+  sh.setConditionalFormatRules([
+    rule('=' + st + '="' + STATUS_FOUND + '"', COLORS.green),
+    rule('=AND(' + st + '="' + STATUS_NEEDED + '",ISNUMBER(' + start + '),' + start + '-NOW()<1)', COLORS.red),
+    rule('=' + st + '="' + STATUS_NEEDED + '"', COLORS.yellow),
+    rule('=' + st + '="' + STATUS_OTHER + '"', COLORS.gray),
+    rule('=' + st + '="' + STATUS_CHECK + '"', COLORS.blue)
+  ]);
+}
+
+function ensureLegend(sh) {
+  var col = HEADERS.length + 2;
+  if (sh.getRange(1, col).getValue() === 'Легенда') return;
+  var rowsCount = sh.getMaxRows() - 1;
+  sh.getRange(2, 1, rowsCount, HEADERS.length).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.setRowHeights(2, rowsCount, 21);
+  sh.getRange(1, col).setValue('Легенда').setFontWeight('bold');
+  LEGEND.forEach(function (item, i) {
+    sh.getRange(i + 2, col).setBackground(COLORS[item[0]]);
+    sh.getRange(i + 2, col + 1).setValue(item[1]);
+  });
+  sh.setColumnWidth(col, 120);
+  sh.setColumnWidth(col + 1, 620);
+}
+
+function getSheet() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(SHEET_NAME);
+  if (sh && sh.getRange(1, 1, 1, HEADERS.length).getValues()[0].join('|') !== HEADERS.join('|')) {
+    sh.setName(SHEET_NAME + ' (старая ' + Utilities.formatDate(new Date(), TZ, 'dd.MM HH:mm') + ')');
+    sh = null;
+  }
+  if (!sh) {
+    ss.setSpreadsheetTimeZone(TZ);
+    sh = ss.insertSheet(SHEET_NAME);
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    [COL['Дата замены'], COL['Время'], COL['Группа'], COL['Ключ'], COL['Ключ2']].forEach(function (c) {
+      sh.getRange(2, c + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+    });
+    sh.getRange(2, COL['Начало'] + 1, sh.getMaxRows() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+    sh.hideColumns(COL['Начало'] + 1, 3);
+    applyColors(sh);
+  }
+  if (ss.getSpreadsheetLocale() !== 'en_US') {
+    ss.setSpreadsheetLocale('en_US');
+    applyColors(sh);
+  }
+  if (sh.getConditionalFormatRules().length !== 5) applyColors(sh);
+  ensureLegend(sh);
+  return sh;
+}
+
+function lastDataRow(sh) {
+  var v = sh.getRange(1, 1, sh.getMaxRows(), 1).getValues();
+  for (var i = v.length - 1; i >= 0; i--) {
+    if (v[i][0] !== '') return i + 1;
+  }
+  return 1;
+}
+
+function upsert(r) {
+  var sh = getSheet();
+  var last = lastDataRow(sh);
+  var rows = last > 1 ? sh.getRange(2, 1, last - 1, HEADERS.length).getValues() : [];
+  var idx = -1;
+  var plain = r.type === 'other' || r.type === 'check';
+
+  for (var i = rows.length - 1; i >= 0 && !plain; i--) {
+    if (String(rows[i][COL['Ключ']]) === r.key) { idx = i; break; }
+  }
+
+  if (idx < 0 && r.type === 'found') {
+    var candidates = [];
+    for (var j = 0; j < rows.length; j++) {
+      if (String(rows[j][COL['Ключ2']]) === r.key2 && rows[j][COL['Статус']] === STATUS_NEEDED) candidates.push(j);
+    }
+    if (candidates.length === 1) idx = candidates[0];
+  }
+
+  if (idx >= 0) {
+    var rowNum = idx + 2;
+    if (r.type === 'found') {
+      var row = rows[idx];
+      row[COL['Обновлено']] = r.receivedAt;
+      row[COL['Заменяющий тренер']] = r.substitute;
+      row[COL['Статус']] = r.status;
+      row[COL['Кто нашёл']] = r.sender;
+      row[COL['Текст подтверждения']] = r.text;
+      sh.getRange(rowNum, 1, 1, HEADERS.length).setNumberFormat('@').setValues([row]);
+      sh.getRange(rowNum, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(row[COL['Начало']]);
+      return 'updated';
+    }
+    return 'duplicate';
+  }
+
+  var out = new Array(HEADERS.length).fill('');
+  out[COL['Получено']] = r.receivedAt;
+  out[COL['Обновлено']] = r.receivedAt;
+  out[COL['Чат']] = r.chat;
+  out[COL['Тренер']] = r.trainer;
+  out[COL['Заменяющий тренер']] = r.substitute;
+  out[COL['Дата замены']] = r.date;
+  out[COL['Время']] = r.time || '';
+  out[COL['Филиал']] = r.branch;
+  out[COL['Предмет']] = r.subject;
+  out[COL['Причина']] = r.reason;
+  out[COL['Группа']] = r.group;
+  out[COL['Статус']] = r.status;
+  if (r.type === 'found') {
+    out[COL['Кто нашёл']] = r.sender;
+    out[COL['Текст подтверждения']] = r.text;
+  } else {
+    out[COL['Кто искал']] = r.sender;
+    out[COL['Текст заявки']] = r.text;
+  }
+  out[COL['Ключ']] = r.key;
+  out[COL['Ключ2']] = r.key2;
+
+  var target = last + 1;
+  if (target > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
+  sh.getRange(target, 1, 1, HEADERS.length).setNumberFormat('@').setValues([out]);
+  var start = startDate(r.date, r.time);
+  if (start) sh.getRange(target, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(start);
+  return 'inserted';
+}
