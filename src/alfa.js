@@ -7,7 +7,7 @@ const cache = new Map();
 
 export const alfaEnabled = () => Boolean(process.env.ALFA_HOST && process.env.ALFA_EMAIL && process.env.ALFA_KEY);
 
-async function post(path, body = {}, auth = true, retry = true) {
+async function post(path, body = {}, auth = true, retry = true, attempt = 1) {
   if (auth && (!token || Date.now() - tokenAt > 45 * 60_000)) await login();
   const res = await fetch(`${base()}${path}`, {
     method: 'POST',
@@ -21,10 +21,28 @@ async function post(path, body = {}, auth = true, retry = true) {
   });
   if ((res.status === 401 || res.status === 403) && auth && retry) {
     token = null;
-    return post(path, body, auth, false);
+    return post(path, body, auth, false, attempt);
+  }
+  if (res.status === 429 && attempt < 5) {
+    await new Promise((r) => setTimeout(r, 1500 * attempt));
+    return post(path, body, auth, retry, attempt + 1);
   }
   if (!res.ok) throw new Error(`AlfaCRM ${path}: HTTP ${res.status}`);
   return res.json();
+}
+
+async function pool(tasks, size) {
+  const results = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: size }, async () => {
+      while (next < tasks.length) {
+        const i = next++;
+        results[i] = await tasks[i]();
+      }
+    }),
+  );
+  return results;
 }
 
 async function login() {
@@ -69,13 +87,12 @@ export const getTeachers = () =>
 export const getLessons = (date) =>
   cached(`lessons:${date}`, 2 * 60_000, async () => {
     const branches = (await getBranches()).filter((b) => b.is_active);
-    const out = [];
     // Без явного status API отдаёт только проведённые уроки, поэтому запланированные (1) и проведённые (3) берём отдельно.
-    for (const b of branches) {
-      for (const status of [1, 3]) {
+    const tasks = branches.flatMap((b) =>
+      [1, 3].map((status) => async () => {
         const items = await allPages(`/${b.id}/lesson/index`, { date_from: date, date_to: date, status });
-        for (const l of items) out.push({ ...l, branch_id: l.branch_id ?? b.id });
-      }
-    }
-    return out;
+        return items.map((l) => ({ ...l, branch_id: l.branch_id ?? b.id }));
+      }),
+    );
+    return (await pool(tasks, 3)).flat();
   });
