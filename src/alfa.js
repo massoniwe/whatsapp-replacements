@@ -83,16 +83,15 @@ export const getTeachers = () =>
     return [...byId.values()];
   });
 
-// Уроки на дату (YYYY-MM-DD) по всем активным филиалам.
-export const getLessons = (date) =>
-  cached(`lessons:${date}`, 2 * 60_000, async () => {
-    const branches = (await getBranches()).filter((b) => b.is_active);
-    // Без явного status API отдаёт только проведённые уроки, поэтому запланированные (1) и проведённые (3) берём отдельно.
-    const tasks = branches.flatMap((b) =>
-      [1, 3].map((status) => async () => {
-        const items = await allPages(`/${b.id}/lesson/index`, { date_from: date, date_to: date, status });
-        return items.map((l) => ({ ...l, branch_id: l.branch_id ?? b.id }));
-      }),
-    );
-    return (await pool(tasks, 3)).flat();
-  });
+// Уроки на дату (YYYY-MM-DD) по всем активным филиалам. Каждый раз свежий запрос, без кэша.
+export async function getLessons(date) {
+  const branches = (await getBranches()).filter((b) => b.is_active);
+  // Без явного status API отдаёт только проведённые уроки, поэтому запланированные (1) и проведённые (3) берём отдельно.
+  const tasks = branches.flatMap((b) =>
+    [1, 3].map((status) => async () => {
+      const items = await allPages(`/${b.id}/lesson/index`, { date_from: date, date_to: date, status });
+      return items.map((l) => ({ ...l, branch_id: l.branch_id ?? b.id }));
+    }),
+  );
+  return (await pool(tasks, 3)).flat();
+}
