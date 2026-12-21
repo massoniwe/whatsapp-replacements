@@ -1,0 +1,12 @@
+﻿import 'dotenv/config';
+import { getLessons, getTeachers, getBranches } from '../src/alfa.js';
+const d = process.argv[2] || new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+const lessons = await getLessons(d);
+const st = {}; for (const l of lessons) st[l.status] = (st[l.status] || 0) + 1;
+console.log('date', d, 'lessons', lessons.length, 'status', JSON.stringify(st));
+const byBranch = {}; for (const l of lessons) byBranch[l.branch_id] = (byBranch[l.branch_id] || 0) + 1;
+console.log('by branch', JSON.stringify(byBranch));
+console.log('multi-teacher lessons', lessons.filter(l => (l.teacher_ids||[]).length > 1).length, 'no teacher', lessons.filter(l => !(l.teacher_ids||[]).length).length);
+console.log('sample times', lessons.slice(0,3).map(l => `${l.time_from} - ${l.time_to} st=${l.status}`).join(' | '));
+const teachers = await getTeachers();
+console.log('teachers', teachers.length);

@@ -1,6 +1,7 @@
 var SHEET_NAME = 'Замены';
 var TOKEN = 'ВАШ_ТОКЕН';
 var TZ = 'Asia/Almaty';
+var TEACHERS_SPREADSHEET_ID = 'ID_ТАБЛИЦЫ_УЧИТЕЛЕЙ';
 var STATUS_NEEDED = 'Ищем замену';
 var STATUS_FOUND = 'Замена найдена';
 var STATUS_OTHER = 'Не замена';
@@ -29,6 +30,7 @@ function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
     if (data.token !== TOKEN) return json({ ok: false, error: 'bad token' });
+    if (data.action === 'teachers') return json({ ok: true, sheets: readTeachers() });
     return json({ ok: true, action: upsert(data.record) });
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -190,4 +192,11 @@ function upsert(r) {
   var start = startDate(r.date, r.time);
   if (start) sh.getRange(target, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(start);
   return 'inserted';
+}
+
+function readTeachers() {
+  var ss = SpreadsheetApp.openById(TEACHERS_SPREADSHEET_ID);
+  return ss.getSheets().map(function (sh) {
+    return { name: sh.getName(), values: sh.getDataRange().getDisplayValues() };
+  });
 }

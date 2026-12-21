@@ -16,6 +16,7 @@ import { buildPayload, saveRecord, flushPending } from './sheets.js';
 import { parseWithLlm, llmEnabled, emptyRecord } from './llm.js';
 import { STATUS_CHECK } from './parser.js';
 import { listOpen, trackRecord } from './open.js';
+import { notifySubstitutes } from './notify.js';
 
 const log = pino({ level: process.env.LOG_LEVEL || 'info' });
 const quiet = pino({ level: 'silent' });
@@ -187,6 +188,7 @@ async function start() {
           text,
         });
         await saveRecord(payload, log);
+        notifySubstitutes(record, name, log);
       } catch (e) {
         log.error(e, 'Ошибка обработки сообщения');
       }
