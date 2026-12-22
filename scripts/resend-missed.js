@@ -9,8 +9,12 @@ const log = {
   error: (m) => console.log('ERROR', m),
 };
 
+const today = new Date().toISOString().slice(0, 10);
+const iso = (d) => d.split('.').reverse().join('-');
+
 for (const record of listOpen()) {
   if (record.type !== 'needed' || wasNotified(record)) continue;
+  if (!record.date || iso(record.date) < today) continue;
   console.log('->', record.trainer || '(без тренера)', record.date, record.time, record.branch);
   await notifySubstitutes(record, 'повторная отправка', log);
 }
