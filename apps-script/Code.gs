@@ -31,6 +31,7 @@ function doPost(e) {
     var data = JSON.parse(e.postData.contents);
     if (data.token !== TOKEN) return json({ ok: false, error: 'bad token' });
     if (data.action === 'teachers') return json({ ok: true, sheets: readTeachers() });
+    if (data.action === 'createReport') return json({ ok: true, report: createReport(data.report) });
     return json({ ok: true, action: upsert(data.record) });
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -199,4 +200,32 @@ function readTeachers() {
   return ss.getSheets().map(function (sh) {
     return { name: sh.getName(), values: sh.getDataRange().getDisplayValues() };
   });
+}
+
+function createReport(p) {
+  var ss = SpreadsheetApp.create(p.title);
+  ss.setSpreadsheetTimeZone(TZ);
+  var sh = ss.getSheets()[0];
+  sh.setName('Заявки');
+  var n = p.headers.length;
+  var all = [p.headers].concat(p.rows);
+  sh.getRange(1, 1, all.length, n).setNumberFormat('@').setValues(all);
+  sh.getRange(1, 1, 1, n).setFontWeight('bold').setBackground('#eeeeee');
+  sh.setFrozenRows(1);
+  p.colors.forEach(function (c, i) {
+    if (c) sh.getRange(i + 2, 1, 1, n).setBackground(c);
+  });
+  sh.getRange(2, n, p.rows.length, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.autoResizeColumns(1, n - 1);
+  sh.setColumnWidth(n, 420);
+  var sum = ss.insertSheet('Сводка');
+  var w = p.summary.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
+  sum.getRange(1, 1, p.summary.length, w).setValues(p.summary);
+  sum.getRange(1, 1, p.summary.length, 1).setFontWeight('bold');
+  sum.setColumnWidth(1, 330);
+  sum.setColumnWidth(2, 600);
+  var colors = ['#b7e1cd', '#f4c7c3', '#fff2cc'];
+  [3, 4, 5].forEach(function (r, i) { sum.getRange(r, 1).setBackground(colors[i]); });
+  [8, 9, 10].forEach(function (r, i) { sum.getRange(r, 1).setBackground(colors[i]); });
+  return { url: ss.getUrl(), id: ss.getId() };
 }
