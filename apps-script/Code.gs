@@ -32,6 +32,7 @@ function doPost(e) {
     if (data.token !== TOKEN) return json({ ok: false, error: 'bad token' });
     if (data.action === 'teachers') return json({ ok: true, sheets: readTeachers() });
     if (data.action === 'createReport') return json({ ok: true, report: createReport(data.report) });
+    if (data.action === 'compactRows') { compactRows(getSheet()); return json({ ok: true }); }
     return json({ ok: true, action: upsert(data.record) });
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -121,6 +122,17 @@ function getSheet() {
   return sh;
 }
 
+function compactRows(sh) {
+  var n = sh.getMaxRows() - 1;
+  sh.getRange(2, 1, n, HEADERS.length).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.setRowHeightsForced(2, n, 21);
+}
+
+function compactRow(sh, row) {
+  sh.getRange(row, 1, 1, HEADERS.length).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  sh.setRowHeightForced(row, 21);
+}
+
 function lastDataRow(sh) {
   var v = sh.getRange(1, 1, sh.getMaxRows(), 1).getValues();
   for (var i = v.length - 1; i >= 0; i--) {
@@ -159,6 +171,7 @@ function upsert(r) {
       row[COL['Текст подтверждения']] = r.text;
       sh.getRange(rowNum, 1, 1, HEADERS.length).setNumberFormat('@').setValues([row]);
       sh.getRange(rowNum, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(row[COL['Начало']]);
+      compactRow(sh, rowNum);
       return 'updated';
     }
     return 'duplicate';
@@ -192,6 +205,7 @@ function upsert(r) {
   sh.getRange(target, 1, 1, HEADERS.length).setNumberFormat('@').setValues([out]);
   var start = startDate(r.date, r.time);
   if (start) sh.getRange(target, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(start);
+  compactRow(sh, target);
   return 'inserted';
 }
 
