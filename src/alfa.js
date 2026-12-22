@@ -1,3 +1,5 @@
+import { fetchRetry } from './http.js';
+
 const host = () => process.env.ALFA_HOST;
 const base = () => `https://${host()}/v2api`;
 
@@ -9,7 +11,7 @@ export const alfaEnabled = () => Boolean(process.env.ALFA_HOST && process.env.AL
 
 async function post(path, body = {}, auth = true, retry = true, attempt = 1) {
   if (auth && (!token || Date.now() - tokenAt > 45 * 60_000)) await login();
-  const res = await fetch(`${base()}${path}`, {
+  const res = await fetchRetry(`${base()}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -17,7 +19,6 @@ async function post(path, body = {}, auth = true, retry = true, attempt = 1) {
       ...(auth ? { 'X-ALFACRM-TOKEN': token } : {}),
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
   });
   if ((res.status === 401 || res.status === 403) && auth && retry) {
     token = null;

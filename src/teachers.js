@@ -1,4 +1,5 @@
 import { normText } from './match.js';
+import { fetchRetry } from './http.js';
 
 let cache = { at: 0, value: [] };
 
@@ -25,7 +26,7 @@ function parseSheet(values) {
 
 export async function loadTeachers() {
   if (Date.now() - cache.at < 10 * 60_000 && cache.value.length) return cache.value;
-  const res = await fetch(process.env.SHEETS_URL, {
+  const res = await fetchRetry(process.env.SHEETS_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ token: process.env.SHEETS_TOKEN, action: 'teachers' }),
