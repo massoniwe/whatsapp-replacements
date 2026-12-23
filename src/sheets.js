@@ -47,6 +47,7 @@ export async function saveRecord(payload, log) {
   try {
     const action = await send(payload);
     log.info(`Таблица: ${action} (${payload.trainer}, ${payload.date})`);
+    refreshRecordsNow().catch(() => {});
   } catch (err) {
     log.error(`Не удалось записать в таблицу: ${err.message}. Сохранено в очередь.`);
     writePending([...readPending(), payload]);
@@ -68,7 +69,25 @@ export async function flushPending(log) {
   log.info(`Очередь: отправлено ${items.length - left.length}, осталось ${left.length}`);
 }
 
-let listCache = { at: 0, rows: [] };
+const RECORDS_CACHE_FILE = path.resolve('data', 'records-cache.json');
+const CACHE_TTL_MS = 60_000;
+let listCache = loadDiskCache();
+let refreshInflight = null;
+
+function loadDiskCache() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(RECORDS_CACHE_FILE, 'utf8'));
+    if (Array.isArray(parsed?.rows)) return { at: parsed.at || 0, rows: parsed.rows };
+  } catch {}
+  return { at: 0, rows: [] };
+}
+
+function saveDiskCache(cache) {
+  try {
+    fs.mkdirSync(path.dirname(RECORDS_CACHE_FILE), { recursive: true });
+    fs.writeFileSync(RECORDS_CACHE_FILE, JSON.stringify(cache));
+  } catch {}
+}
 
 async function postAction(body) {
   const url = process.env.SHEETS_URL;
@@ -86,16 +105,31 @@ async function postAction(body) {
   return data;
 }
 
+function refreshRecordsNow() {
+  if (refreshInflight) return refreshInflight;
+  refreshInflight = (async () => {
+    const data = await postAction({ action: 'list' });
+    if (!Array.isArray(data.rows)) {
+      throw new Error('Apps Script не вернул rows. Обновите развёртывание apps-script/Code.gs.');
+    }
+    listCache = { at: Date.now(), rows: data.rows };
+    saveDiskCache(listCache);
+    return { rows: listCache.rows, cached: false, updatedAt: listCache.at };
+  })().finally(() => {
+    refreshInflight = null;
+  });
+  return refreshInflight;
+}
+
 export async function fetchAllRecords(force = false) {
-  if (!force && Date.now() - listCache.at < 30_000 && listCache.rows.length) {
-    return { rows: listCache.rows, cached: true, updatedAt: listCache.at };
+  if (force || !listCache.rows.length) {
+    return refreshRecordsNow();
   }
-  const data = await postAction({ action: 'list' });
-  if (!Array.isArray(data.rows)) {
-    throw new Error('Apps Script не вернул rows. Обновите развёртывание apps-script/Code.gs.');
+  const stale = Date.now() - listCache.at >= CACHE_TTL_MS;
+  if (stale) {
+    refreshRecordsNow().catch(() => {});
   }
-  listCache = { at: Date.now(), rows: data.rows };
-  return { rows: data.rows, cached: false, updatedAt: listCache.at };
+  return { rows: listCache.rows, cached: true, updatedAt: listCache.at };
 }
 
 export async function updateSheetRow({ rowIndex, key, updates }) {

@@ -225,7 +225,14 @@ export function startWebServer(port = Number(process.env.WEB_PORT) || 3000, log 
     const msg = `Веб-панель замен запущена: http://localhost:${port}`;
     if (log.info) log.info(msg);
     else console.log(msg);
-    fetchAllRecords().then(({ rows }) => warmOpenSuggestions(rows, log)).catch(() => {});
+    const syncNow = () =>
+      fetchAllRecords(true)
+        .then(({ rows }) => warmOpenSuggestions(rows, log))
+        .catch(() => {});
+    syncNow();
+    loadTeachers().catch(() => {});
+    if (alfaEnabled()) getBranches().catch(() => {});
+    setInterval(syncNow, 2 * 60_000);
   });
   return server;
 }
