@@ -31,7 +31,8 @@ function doPost(e) {
     var data = JSON.parse(e.postData.contents);
     if (data.token !== TOKEN) return json({ ok: false, error: 'bad token' });
     if (data.action === 'teachers') return json({ ok: true, sheets: readTeachers() });
-    if (data.action === 'list') return json({ ok: true, rows: listRows() });
+    if (data.action === 'list') return json(listRowsPayload());
+    if (data.action === 'mergeOld') return json(mergeOldSheets());
     if (data.action === 'updateRow') return json(updateRow(data));
     if (data.action === 'createReport') return json({ ok: true, report: createReport(data.report) });
     if (data.action === 'compactRows') { compactRows(getSheet()); return json({ ok: true }); }
@@ -110,10 +111,6 @@ function getSheet() {
       applyColors(sh);
     }
   }
-  if (sh && sh.getRange(1, 1, 1, HEADERS.length).getValues()[0].join('|') !== HEADERS.join('|')) {
-    sh.setName(SHEET_NAME + ' (старая ' + Utilities.formatDate(new Date(), TZ, 'dd.MM HH:mm') + ')');
-    sh = null;
-  }
   if (!sh) {
     ss.setSpreadsheetTimeZone(TZ);
     sh = ss.insertSheet(SHEET_NAME);
@@ -143,7 +140,7 @@ function compactRows(sh) {
 
 function compactRow(sh, row) {
   sh.getRange(row, 1, 1, HEADERS.length).setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
-  sh.setRowHeightForced(row, 21);
+  sh.setRowHeightsForced(row, 1, 21);
 }
 
 function lastDataRow(sh) {
@@ -275,11 +272,18 @@ function closeExpiredRows(sh) {
 function listRows() {
   var sh = getSheet();
   closeExpiredRows(sh);
-  var last = lastDataRow(sh);
+  var last = sh.getLastRow();
   if (last <= 1) return [];
   var values = sh.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
-  return values.map(function (r, idx) {
-    return {
+  var out = [];
+  for (var idx = 0; idx < values.length; idx++) {
+    var r = values[idx];
+    var hasAny = false;
+    for (var c = 0; c < r.length; c++) {
+      if (String(r[c] || '').trim() !== '') { hasAny = true; break; }
+    }
+    if (!hasAny) continue;
+    out.push({
       rowIndex: idx + 2,
       receivedAt: r[COL['Получено']],
       updatedAt: r[COL['Обновлено']],
@@ -301,8 +305,83 @@ function listRows() {
       start: r[COL['Начало']],
       key: r[COL['Ключ']],
       key2: r[COL['Ключ2']]
-    };
-  });
+    });
+  }
+  return out;
+}
+
+function listRowsPayload() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ss.getSheets().map(function (s) { return { name: s.getName(), lastRow: s.getLastRow() }; });
+  return { ok: true, rows: listRows(), sheets: sheets };
+}
+
+function mergeOldSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var main = getSheet();
+  var olds = ss.getSheets().filter(function (s) { return s.getName().indexOf(SHEET_NAME + ' (старая') === 0; });
+  if (!olds.length) return { ok: true, merged: 0, total: listRows().length };
+
+  function readMapped(sh) {
+    var last = sh.getLastRow();
+    if (last <= 1) return [];
+    var maxCol = Math.min(sh.getLastColumn(), HEADERS.length + 2);
+    var hdr = sh.getRange(1, 1, 1, maxCol).getDisplayValues()[0];
+    var map = {};
+    hdr.forEach(function (h, i) { if (h) map[String(h).trim()] = i; });
+    var vals = sh.getRange(2, 1, last - 1, maxCol).getDisplayValues();
+    var out = [];
+    for (var i = 0; i < vals.length; i++) {
+      var r = vals[i];
+      var rowObj = new Array(HEADERS.length).fill('');
+      var hasAny = false;
+      for (var c = 0; c < HEADERS.length; c++) {
+        var idx = map[HEADERS[c]];
+        var v = idx !== undefined ? r[idx] : '';
+        rowObj[c] = v;
+        if (String(v || '').trim() !== '') hasAny = true;
+      }
+      if (hasAny) out.push(rowObj);
+    }
+    return out;
+  }
+
+  var existing = readMapped(main);
+  var seen = {};
+  var combined = [];
+  function sig(row) {
+    return [row[COL['Получено']], row[COL['Тренер']], row[COL['Дата замены']], row[COL['Ключ']]].join('|');
+  }
+
+  for (var o = 0; o < olds.length; o++) {
+    var oldRows = readMapped(olds[o]);
+    for (var i = 0; i < oldRows.length; i++) {
+      var s = sig(oldRows[i]);
+      if (!seen[s]) { seen[s] = true; combined.push(oldRows[i]); }
+    }
+  }
+  for (var j = 0; j < existing.length; j++) {
+    var s2 = sig(existing[j]);
+    if (!seen[s2]) { seen[s2] = true; combined.push(existing[j]); }
+  }
+
+  var mainLast = main.getLastRow();
+  if (mainLast > 1) {
+    main.getRange(2, 1, mainLast - 1, HEADERS.length).clearContent();
+  }
+  if (combined.length) {
+    if (combined.length + 1 > main.getMaxRows()) main.insertRowsAfter(main.getMaxRows(), combined.length + 50);
+    main.getRange(2, 1, combined.length, HEADERS.length).setNumberFormat('@').setValues(combined);
+    for (var k = 0; k < combined.length; k++) {
+      var st = startDate(combined[k][COL['Дата замены']], combined[k][COL['Время']]);
+      if (st) main.getRange(k + 2, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(st);
+      compactRow(main, k + 2);
+    }
+  }
+  for (var d = 0; d < olds.length; d++) {
+    ss.deleteSheet(olds[d]);
+  }
+  return { ok: true, merged: combined.length };
 }
 
 function updateRow(data) {
