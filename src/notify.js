@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { alfaEnabled } from './alfa.js';
 import { describeError } from './http.js';
-import { buildSubstituteMessage } from './substitutes.js';
+import { buildSubstituteMessage, findSubstitutes } from './substitutes.js';
+import { saveSuggestions } from './suggestions-cache.js';
 import { sendTelegram, telegramEnabled } from './telegram.js';
 
 const FILE = path.resolve('data', 'notified.json');
@@ -38,7 +39,9 @@ export async function notifySubstitutes(record, chat, log) {
   let lastError;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
-      const text = await buildSubstituteMessage(record, { chat });
+      const result = await findSubstitutes(record);
+      saveSuggestions(record, result);
+      const text = await buildSubstituteMessage(record, { chat }, result);
       if (!text) return;
       await sendTelegram(text);
       if (record.key) {

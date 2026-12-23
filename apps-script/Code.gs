@@ -19,7 +19,7 @@ var LEGEND = [
 var HEADERS = [
   'Получено', 'Обновлено', 'Чат', 'Тренер', 'Заменяющий тренер', 'Дата замены', 'Время',
   'Филиал', 'Предмет', 'Причина', 'Группа', 'Статус', 'Кто искал', 'Кто нашёл',
-  'Текст заявки', 'Текст подтверждения', 'Начало', 'Ключ', 'Ключ2'
+  'Телефон закрывшего', 'Текст заявки', 'Текст подтверждения', 'Начало', 'Ключ', 'Ключ2'
 ];
 var COL = {};
 HEADERS.forEach(function (h, i) { COL[h] = i; });
@@ -31,6 +31,8 @@ function doPost(e) {
     var data = JSON.parse(e.postData.contents);
     if (data.token !== TOKEN) return json({ ok: false, error: 'bad token' });
     if (data.action === 'teachers') return json({ ok: true, sheets: readTeachers() });
+    if (data.action === 'list') return json({ ok: true, rows: listRows() });
+    if (data.action === 'updateRow') return json(updateRow(data));
     if (data.action === 'createReport') return json({ ok: true, report: createReport(data.report) });
     if (data.action === 'compactRows') { compactRows(getSheet()); return json({ ok: true }); }
     return json({ ok: true, action: upsert(data.record) });
@@ -97,6 +99,17 @@ function ensureLegend(sh) {
 function getSheet() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(SHEET_NAME);
+  if (sh) {
+    var oldHeaders = HEADERS.filter(function (h) { return h !== 'Телефон закрывшего'; });
+    if (sh.getLastColumn() >= oldHeaders.length &&
+        sh.getRange(1, 1, 1, oldHeaders.length).getValues()[0].join('|') === oldHeaders.join('|')) {
+      var insertAfter = COL['Кто нашёл'] + 1;
+      sh.insertColumnAfter(insertAfter);
+      sh.getRange(1, insertAfter + 1).setValue('Телефон закрывшего').setFontWeight('bold');
+      sh.getRange(2, insertAfter + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+      applyColors(sh);
+    }
+  }
   if (sh && sh.getRange(1, 1, 1, HEADERS.length).getValues()[0].join('|') !== HEADERS.join('|')) {
     sh.setName(SHEET_NAME + ' (старая ' + Utilities.formatDate(new Date(), TZ, 'dd.MM HH:mm') + ')');
     sh = null;
@@ -168,6 +181,7 @@ function upsert(r) {
       row[COL['Заменяющий тренер']] = r.substitute;
       row[COL['Статус']] = r.status;
       row[COL['Кто нашёл']] = r.sender;
+      row[COL['Телефон закрывшего']] = r.senderPhone || '';
       row[COL['Текст подтверждения']] = r.text;
       sh.getRange(rowNum, 1, 1, HEADERS.length).setNumberFormat('@').setValues([row]);
       sh.getRange(rowNum, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(row[COL['Начало']]);
@@ -192,6 +206,7 @@ function upsert(r) {
   out[COL['Статус']] = r.status;
   if (r.type === 'found') {
     out[COL['Кто нашёл']] = r.sender;
+    out[COL['Телефон закрывшего']] = r.senderPhone || '';
     out[COL['Текст подтверждения']] = r.text;
   } else {
     out[COL['Кто искал']] = r.sender;
@@ -214,6 +229,116 @@ function readTeachers() {
   return ss.getSheets().map(function (sh) {
     return { name: sh.getName(), values: sh.getDataRange().getDisplayValues() };
   });
+}
+
+function parseDateOnly(dateStr) {
+  var m = String(dateStr || '').trim().match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (!m) return null;
+  return Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]);
+}
+
+function todayYmd() {
+  return Number(Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'));
+}
+
+function closeExpiredRows(sh) {
+  var last = lastDataRow(sh);
+  if (last <= 1) return 0;
+  var today = todayYmd();
+  var nowStr = Utilities.formatDate(new Date(), TZ, 'dd.MM.yyyy, HH:mm');
+  var display = sh.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
+  var raw = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  var updated = 0;
+
+  for (var i = 0; i < display.length; i++) {
+    if (display[i][COL['Статус']] !== STATUS_NEEDED) continue;
+    var ymd = parseDateOnly(display[i][COL['Дата замены']]);
+    if (!ymd || ymd >= today) continue;
+
+    var rowNum = i + 2;
+    var row = raw[i];
+    row[COL['Статус']] = STATUS_FOUND;
+    row[COL['Обновлено']] = nowStr;
+    if (!String(row[COL['Текст подтверждения']] || '').trim()) {
+      row[COL['Текст подтверждения']] = 'Дата прошла';
+    }
+    sh.getRange(rowNum, 1, 1, HEADERS.length).setNumberFormat('@').setValues([row]);
+    if (row[COL['Начало']]) {
+      sh.getRange(rowNum, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(row[COL['Начало']]);
+    }
+    compactRow(sh, rowNum);
+    updated++;
+  }
+  return updated;
+}
+
+function listRows() {
+  var sh = getSheet();
+  closeExpiredRows(sh);
+  var last = lastDataRow(sh);
+  if (last <= 1) return [];
+  var values = sh.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
+  return values.map(function (r, idx) {
+    return {
+      rowIndex: idx + 2,
+      receivedAt: r[COL['Получено']],
+      updatedAt: r[COL['Обновлено']],
+      chat: r[COL['Чат']],
+      trainer: r[COL['Тренер']],
+      substitute: r[COL['Заменяющий тренер']],
+      date: r[COL['Дата замены']],
+      time: r[COL['Время']],
+      branch: r[COL['Филиал']],
+      subject: r[COL['Предмет']],
+      reason: r[COL['Причина']],
+      group: r[COL['Группа']],
+      status: r[COL['Статус']],
+      searchedBy: r[COL['Кто искал']],
+      foundBy: r[COL['Кто нашёл']],
+      foundByPhone: r[COL['Телефон закрывшего']],
+      requestText: r[COL['Текст заявки']],
+      confirmText: r[COL['Текст подтверждения']],
+      start: r[COL['Начало']],
+      key: r[COL['Ключ']],
+      key2: r[COL['Ключ2']]
+    };
+  });
+}
+
+function updateRow(data) {
+  var sh = getSheet();
+  var last = lastDataRow(sh);
+  if (last <= 1) return { ok: false, error: 'Таблица пуста' };
+
+  var rowNum = Number(data.rowIndex || 0);
+  if (rowNum < 2 || rowNum > last) rowNum = 0;
+  if (rowNum && data.key) {
+    var currentKey = String(sh.getRange(rowNum, COL['Ключ'] + 1).getValue());
+    if (currentKey && currentKey !== String(data.key)) rowNum = 0;
+  }
+  if (!rowNum && data.key) {
+    var keys = sh.getRange(2, COL['Ключ'] + 1, last - 1, 1).getValues();
+    for (var i = keys.length - 1; i >= 0; i--) {
+      if (String(keys[i][0]) === String(data.key)) { rowNum = i + 2; break; }
+    }
+  }
+  if (!rowNum) return { ok: false, error: 'Строка не найдена' };
+
+  var row = sh.getRange(rowNum, 1, 1, HEADERS.length).getValues()[0];
+  var u = data.updates || {};
+  if (u.updatedAt !== undefined) row[COL['Обновлено']] = u.updatedAt;
+  if (u.status !== undefined) row[COL['Статус']] = u.status;
+  if (u.substitute !== undefined) row[COL['Заменяющий тренер']] = u.substitute;
+  if (u.foundBy !== undefined) row[COL['Кто нашёл']] = u.foundBy;
+  if (u.foundByPhone !== undefined) row[COL['Телефон закрывшего']] = u.foundByPhone;
+  if (u.confirmText !== undefined) row[COL['Текст подтверждения']] = u.confirmText;
+
+  sh.getRange(rowNum, 1, 1, HEADERS.length).setNumberFormat('@').setValues([row]);
+  if (row[COL['Начало']]) {
+    sh.getRange(rowNum, COL['Начало'] + 1).setNumberFormat('dd.MM.yyyy HH:mm').setValue(row[COL['Начало']]);
+  }
+  compactRow(sh, rowNum);
+  return { ok: true, action: 'updated', rowIndex: rowNum };
 }
 
 function createReport(p) {

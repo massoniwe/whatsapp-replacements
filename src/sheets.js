@@ -12,6 +12,7 @@ export function buildPayload(record, meta) {
     statusNeeded: STATUS_NEEDED,
     chat: meta.chat,
     sender: meta.sender,
+    senderPhone: meta.senderPhone || '',
     receivedAt: meta.receivedAt,
     text: meta.text,
   };
@@ -65,4 +66,40 @@ export async function flushPending(log) {
   }
   writePending(left);
   log.info(`Очередь: отправлено ${items.length - left.length}, осталось ${left.length}`);
+}
+
+let listCache = { at: 0, rows: [] };
+
+async function postAction(body) {
+  const url = process.env.SHEETS_URL;
+  const token = process.env.SHEETS_TOKEN;
+  if (!url || !token) throw new Error('SHEETS_URL / SHEETS_TOKEN не заданы в .env');
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token, ...body }),
+    redirect: 'follow',
+    signal: AbortSignal.timeout(30_000),
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || 'unknown sheets error');
+  return data;
+}
+
+export async function fetchAllRecords(force = false) {
+  if (!force && Date.now() - listCache.at < 30_000 && listCache.rows.length) {
+    return { rows: listCache.rows, cached: true, updatedAt: listCache.at };
+  }
+  const data = await postAction({ action: 'list' });
+  if (!Array.isArray(data.rows)) {
+    throw new Error('Apps Script не вернул rows. Обновите развёртывание apps-script/Code.gs.');
+  }
+  listCache = { at: Date.now(), rows: data.rows };
+  return { rows: data.rows, cached: false, updatedAt: listCache.at };
+}
+
+export async function updateSheetRow({ rowIndex, key, updates }) {
+  const data = await postAction({ action: 'updateRow', rowIndex, key, updates });
+  listCache.at = 0;
+  return data;
 }

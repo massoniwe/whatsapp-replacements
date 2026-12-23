@@ -22,20 +22,30 @@ function describe(record, branchName) {
   return lines;
 }
 
-// Возвращает текст для Telegram или null, если искать не нужно.
-export async function buildSubstituteMessage(record, ctx = {}) {
-  if (!record.date || !record.time) return null;
+// Подбирает свободных преподавателей для заявки на замену.
+export async function findSubstitutes(record) {
+  if (!record.date || !record.time) {
+    return { error: 'В заявке нет даты или времени', free: [], unknown: [], subjects: [], totalCandidates: 0 };
+  }
   const interval = requestInterval(record.date, record.time);
-  if (!interval) return null;
+  if (!interval) {
+    return { error: 'Не удалось распознать дату или время урока', free: [], unknown: [], subjects: [], totalCandidates: 0 };
+  }
 
   const branches = await getBranches();
   const branch = resolveBranch(record.branch, branches);
-  const head = ['Нужна замена', ...describe(record, branch?.name)];
-  if (ctx.chat) head.push(`Чат: ${ctx.chat}`);
-
   const subjects = record.subjectKinds?.length ? record.subjectKinds : detectSubjects(record.subject, record.group);
   if (!subjects.length) {
-    return [...head, '', 'Не удалось определить предмет, подбор не сделан.'].join('\n');
+    return {
+      branchName: branch?.name || record.branch || '',
+      subjects: [],
+      language: '',
+      noLessonsInAlfa: false,
+      free: [],
+      unknown: [],
+      totalCandidates: 0,
+      error: 'Не удалось определить предмет, подбор не сделан.',
+    };
   }
   const language = record.language ? normalizeLanguage(record.language) : detectLanguage(record.subject, record.group, record.branch);
 
@@ -68,23 +78,49 @@ export async function buildSubstituteMessage(record, ctx = {}) {
     if (!findConflict(byTeacher.get(crm.id) || [], interval, branch?.id)) free.push(t);
   }
 
+  return {
+    branchName: branch?.name || record.branch || '',
+    subjects,
+    language,
+    noLessonsInAlfa: lessons.length === 0,
+    free,
+    unknown,
+    totalCandidates: candidates.length,
+  };
+}
+
+// Возвращает текст для Telegram или null, если искать не нужно.
+export async function buildSubstituteMessage(record, ctx = {}, precomputed = null) {
+  if (!record.date || !record.time) return null;
+  const result = precomputed || (await findSubstitutes(record));
+  if (result.error && !result.subjects.length && result.error !== 'Не удалось определить предмет, подбор не сделан.') {
+    return null;
+  }
+
+  const head = ['Нужна замена', ...describe(record, result.branchName)];
+  if (ctx.chat) head.push(`Чат: ${ctx.chat}`);
+
+  if (!result.subjects.length) {
+    return [...head, '', 'Не удалось определить предмет, подбор не сделан.'].join('\n');
+  }
+
   const out = [...head];
-  out.push(`Ищем: ${subjects.join(', ')}${language ? `, ${language}` : ', язык не указан'}`);
+  out.push(`Ищем: ${result.subjects.join(', ')}${result.language ? `, ${result.language}` : ', язык не указан'}`);
   out.push('');
-  if (!lessons.length) {
+  if (result.noLessonsInAlfa) {
     out.push(`В AlfaCRM на ${record.date} нет ни одного урока (каникулы или расписание ещё не создано), занятость не проверена.`);
     out.push('');
   }
-  if (free.length) {
-    out.push(`Свободны (${free.length}):`);
-    for (const t of free.slice(0, MAX_LISTED)) out.push(`• ${t.name}${t.phone ? ` ${t.phone}` : ''}`);
-    if (free.length > MAX_LISTED) out.push(`… и ещё ${free.length - MAX_LISTED}`);
+  if (result.free.length) {
+    out.push(`Свободны (${result.free.length}):`);
+    for (const t of result.free.slice(0, MAX_LISTED)) out.push(`• ${t.name}${t.phone ? ` ${t.phone}` : ''}`);
+    if (result.free.length > MAX_LISTED) out.push(`… и ещё ${result.free.length - MAX_LISTED}`);
   } else {
-    out.push(`Свободных нет (подходят по предмету${language ? ' и языку' : ''}: ${candidates.length}).`);
+    out.push(`Свободных нет (подходят по предмету${result.language ? ' и языку' : ''}: ${result.totalCandidates}).`);
   }
-  if (unknown.length) {
+  if (result.unknown.length) {
     out.push('');
-    out.push(`Не найдены в AlfaCRM, проверить вручную (${unknown.length}): ${unknown.slice(0, 8).map((t) => t.name).join(', ')}${unknown.length > 8 ? '…' : ''}`);
+    out.push(`Не найдены в AlfaCRM, проверить вручную (${result.unknown.length}): ${result.unknown.slice(0, 8).map((t) => t.name).join(', ')}${result.unknown.length > 8 ? '…' : ''}`);
   }
   return out.join('\n');
 }

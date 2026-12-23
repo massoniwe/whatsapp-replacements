@@ -17,6 +17,7 @@ import { parseWithLlm, llmEnabled, emptyRecord } from './llm.js';
 import { STATUS_CHECK } from './parser.js';
 import { listOpen, trackRecord } from './open.js';
 import { notifySubstitutes } from './notify.js';
+import { startWebServer } from './web.js';
 
 const log = pino({ level: process.env.LOG_LEVEL || 'info' });
 const quiet = pino({ level: 'silent' });
@@ -38,6 +39,20 @@ const fmtDate = (ts) =>
     dateStyle: 'short',
     timeStyle: 'short',
   });
+
+function formatPhoneFromJid(jid = '') {
+  const m = String(jid).match(/^(\d{10,15})(?::\d+)?@s\.whatsapp\.net$/);
+  return m ? `+${m[1]}` : '';
+}
+
+function extractSenderPhone(msg, sock) {
+  if (msg.key.fromMe) return formatPhoneFromJid(sock.user?.id);
+  return (
+    formatPhoneFromJid(msg.key.participantAlt) ||
+    formatPhoneFromJid(msg.key.participant) ||
+    ''
+  );
+}
 
 function extractText(message) {
   const m = normalizeMessageContent(message);
@@ -184,6 +199,7 @@ async function start() {
         const payload = buildPayload(record, {
           chat: name,
           sender: msg.pushName || (msg.key.participant || '').split('@')[0],
+          senderPhone: extractSenderPhone(msg, sock),
           receivedAt: fmtDate(Number(msg.messageTimestamp) || Date.now() / 1000),
           text,
         });
@@ -197,4 +213,5 @@ async function start() {
 }
 
 setInterval(() => flushPending(log), 60_000);
+if (process.env.WEB_PORT) startWebServer(Number(process.env.WEB_PORT), log);
 start();

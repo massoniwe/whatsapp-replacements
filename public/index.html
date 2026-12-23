@@ -1,0 +1,1578 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Newton — Управление заменами</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f5fb;
+      --surface: #ffffff;
+      --surface-soft: #f7f8fc;
+      --border: #e8eaf2;
+      --border-strong: #d8dce8;
+      --text: #111827;
+      --text-2: #374151;
+      --muted: #6b7280;
+      --muted-light: #9ca3af;
+      --grad: linear-gradient(95deg, #2563eb 0%, #5b3df5 52%, #7c3aed 100%);
+      --grad-logo: linear-gradient(135deg, #2563eb 0%, #6d28d9 58%, #a21caf 100%);
+      --grad-shadow: 0 6px 18px rgba(91, 61, 245, 0.28);
+      --accent: #5b3df5;
+      --accent-soft: #eef0ff;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+      --red-text: #dc2626;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --amber-text: #d97706;
+      --green-bg: #ecfdf5;
+      --green-border: #a7f3d0;
+      --green-text: #059669;
+      --blue-bg: #eff6ff;
+      --blue-text: #2563eb;
+      --gray-bg: #f3f4f6;
+      --gray-text: #4b5563;
+      --radius: 16px;
+      --radius-sm: 12px;
+      --shadow: 0 2px 12px rgba(17, 24, 39, 0.04);
+      --sidebar-w: 248px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar — Newton Admin style */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 40;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 8px 22px;
+    }
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--grad-logo);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: -0.04em;
+      box-shadow: 0 6px 16px rgba(109, 40, 217, 0.28);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.15;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .nav-group { margin-bottom: 18px; }
+    .nav-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted-light);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 0 12px 8px;
+    }
+    .nav-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      margin-bottom: 4px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+      text-align: left;
+    }
+    .nav-item:hover {
+      background: var(--surface-soft);
+      color: var(--text);
+    }
+    .nav-item.active {
+      background: var(--grad);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: var(--grad-shadow);
+    }
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .nav-item svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      opacity: 0.78;
+    }
+    .nav-item.active svg { opacity: 1; }
+    .nav-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+    }
+    .nav-pill.urgent { background: var(--red-bg); color: var(--red-text); }
+    .nav-item.active .nav-pill {
+      background: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 12px 10px 4px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .sync-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    /* Main Content */
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Header — Newton Admin style */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 16px 24px;
+    }
+    .topbar-left {
+      min-width: 190px;
+      padding-top: 4px;
+    }
+    .page-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+    .page-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .topbar-controls {
+      flex: 1;
+      min-width: 300px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .select-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .select-pill svg {
+      position: absolute;
+      left: 12px;
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .select-pill select {
+      appearance: none;
+      -webkit-appearance: none;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 34px 9px 36px;
+      cursor: pointer;
+      outline: none;
+      box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .select-pill select:hover { border-color: var(--border-strong); }
+    .select-pill select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(91, 61, 245, 0.14);
+    }
+    .select-pill::after {
+      content: "";
+      position: absolute;
+      right: 13px;
+      width: 6px;
+      height: 6px;
+      border-right: 1.8px solid var(--muted);
+      border-bottom: 1.8px solid var(--muted);
+      transform: rotate(45deg) translateY(-2px);
+      pointer-events: none;
+    }
+
+    .search-box {
+      position: relative;
+      width: 100%;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--muted-light);
+      pointer-events: none;
+    }
+    .search-box input {
+      width: 100%;
+      font: inherit;
+      font-size: 14px;
+      padding: 10px 14px 10px 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .search-box input::placeholder { color: var(--muted-light); }
+    .search-box input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(91, 61, 245, 0.14);
+    }
+
+    /* Buttons */
+    button.btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+    button.btn:hover { background: var(--surface-soft); border-color: var(--border-strong); }
+    button.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.btn.primary {
+      background: var(--grad);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(91, 61, 245, 0.24);
+    }
+    button.btn.primary:hover { filter: brightness(1.05); transform: translateY(-0.5px); }
+    button.btn.success {
+      background: #059669;
+      border-color: transparent;
+      color: #fff;
+    }
+    button.btn.success:hover { background: #047857; }
+    button.btn.soft {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+    button.btn.soft:hover { background: #e2e6ff; }
+    button.btn.sm { padding: 6px 11px; font-size: 12px; border-radius: 10px; }
+
+    /* Content body */
+    .content {
+      padding: 22px 28px 36px;
+      max-width: 1400px;
+      width: 100%;
+    }
+
+    .banner {
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: #92400e;
+      padding: 13px 16px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 18px;
+      font-size: 13px;
+      display: none;
+    }
+    .banner.show { display: block; }
+
+    /* Stats Grid */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .stat-card:hover {
+      transform: translateY(-2px);
+      border-color: #d5d9f0;
+      box-shadow: 0 8px 20px rgba(91, 61, 245, 0.08);
+    }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .stat-value { font-size: 28px; font-weight: 800; margin-top: 4px; letter-spacing: -0.02em; }
+    .stat-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .stat-card.open .stat-value { color: var(--amber-text); }
+    .stat-card.open .stat-icon { background: var(--amber-bg); color: var(--amber-text); }
+    .stat-card.urgent .stat-value { color: var(--red-text); }
+    .stat-card.urgent .stat-icon { background: var(--red-bg); color: var(--red-text); }
+    .stat-card.closed .stat-value { color: var(--green-text); }
+    .stat-card.closed .stat-icon { background: var(--green-bg); color: var(--green-text); }
+    .stat-card.total .stat-value { color: var(--accent); }
+    .stat-card.total .stat-icon { background: var(--accent-soft); color: var(--accent); }
+
+    /* Segmented Pill Bar (from Screenshot 2) */
+    .segment-bar {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active {
+      background: var(--grad);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(91, 61, 245, 0.25);
+    }
+
+    /* Card / Table */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .table-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th {
+      text-align: left;
+      padding: 13px 16px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #fafbff; }
+    tr.row-urgent td:first-child { box-shadow: inset 4px 0 0 #ef4444; }
+    tr.row-open td:first-child { box-shadow: inset 4px 0 0 #f59e0b; }
+    tr.row-found td:first-child { box-shadow: inset 4px 0 0 #10b981; }
+
+    .cell-main { font-weight: 600; color: var(--text); }
+    .cell-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .actions-cell { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-red { background: var(--red-bg); color: var(--red-text); border: 1px solid var(--red-border); }
+    .badge-amber { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-border); }
+    .badge-green { background: var(--green-bg); color: var(--green-text); border: 1px solid var(--green-border); }
+    .badge-blue { background: var(--blue-bg); color: var(--blue-text); }
+    .badge-gray { background: var(--gray-bg); color: var(--gray-text); }
+    .badge-purple { background: var(--accent-soft); color: var(--accent); }
+
+    .empty-state {
+      text-align: center;
+      padding: 52px 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .spinner {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid #e2e6f3;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Analytics grid */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+    .card-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card-title { margin: 0; font-size: 15px; font-weight: 700; }
+    .rank-list { padding: 8px 18px 14px; }
+    .rank-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .rank-row:last-child { border-bottom: none; }
+    .rank-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.45);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 20px;
+      max-width: 740px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 24px 48px rgba(17, 24, 39, 0.2);
+      padding: 22px 24px;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-title { font-size: 18px; font-weight: 800; margin: 0; }
+    .close-x {
+      border: none;
+      background: var(--surface-soft);
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      font-size: 20px;
+      line-height: 1;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .close-x:hover { background: var(--border); color: var(--text); }
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+    .info-item label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted-light);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 2px;
+    }
+    .info-item span { font-weight: 600; color: var(--text); }
+    .raw-msg {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      color: var(--text-2);
+      margin-bottom: 16px;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+    .section-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      margin: 16px 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .suggestions-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .teacher-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .teacher-card:hover {
+      border-color: #c4b5fd;
+      box-shadow: 0 4px 12px rgba(91, 61, 245, 0.08);
+    }
+    .teacher-name { font-weight: 700; font-size: 13px; color: var(--text); }
+    .teacher-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 5px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .form-field input {
+      font: inherit;
+      font-size: 13.5px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    .form-field input::placeholder { color: var(--muted-light); }
+    .form-field input:focus {
+      background: var(--surface);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(91, 61, 245, 0.14);
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: #111827;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 12px 24px rgba(17, 24, 39, 0.22);
+      display: none;
+      z-index: 200;
+    }
+    .toast.show { display: block; }
+
+    .mobile-menu-btn { display: none; }
+    @media (max-width: 900px) {
+      .sidebar { transform: translateX(-100%); transition: transform 0.2s ease; }
+      .sidebar.open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,0.2); }
+      .main { margin-left: 0; }
+      .mobile-menu-btn { display: inline-flex; }
+      .topbar, .content { padding-left: 16px; padding-right: 16px; }
+    }
+    @media (max-width: 640px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Боковая панель в стиле Newton -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">N</div>
+        <div>
+          <div class="brand-name">Newton</div>
+          <div class="brand-sub">Управление</div>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Главное</div>
+        <button class="nav-item active" data-view="needed" onclick="setView('needed')">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            Ищем замену
+          </span>
+          <span class="nav-pill" id="navOpenCount">0</span>
+        </button>
+        <button class="nav-item" data-view="urgent" onclick="setView('urgent')">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            Срочные (&lt;24ч)
+          </span>
+          <span class="nav-pill urgent" id="navUrgentCount">0</span>
+        </button>
+        <button class="nav-item" data-view="all" onclick="setView('all')">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            Обзор всех
+          </span>
+          <span class="nav-pill" id="navAllCount">0</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Замены</div>
+        <button class="nav-item" data-view="found" onclick="setView('found')">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            Замена найдена
+          </span>
+          <span class="nav-pill" id="navFoundCount">0</span>
+        </button>
+        <button class="nav-item" data-view="other" onclick="setView('other')">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            Проверить / Прочее
+          </span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Аналитика</div>
+        <button class="nav-item" data-view="analytics" onclick="setView('analytics')">
+          <span class="nav-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            Кто сколько взял
+          </span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="sync-dot"></span><span id="sidebarSync">Синхронизация...</span>
+      </div>
+    </aside>
+
+    <!-- Основная область -->
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button class="btn sm mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+            <h1 class="page-title" id="pageTitle">Ищем замену</h1>
+          </div>
+          <div class="page-sub" id="syncStatus">Загружаем данные из Google Таблицы...</div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="controls-row">
+            <div class="select-pill">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              <select id="branchFilter" onchange="render()">
+                <option value="">Все филиалы</option>
+              </select>
+            </div>
+            <div class="select-pill">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <select id="dateFilter" onchange="render()">
+                <option value="">Все даты</option>
+              </select>
+            </div>
+            <div class="select-pill">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+              <select id="sortSelect" onchange="render()">
+                <option value="date_asc">Сортировка: ближайшие даты</option>
+                <option value="date_desc">Сортировка: сначала дальние</option>
+                <option value="received">Сортировка: по получению</option>
+              </select>
+            </div>
+            <button class="btn" id="refreshBtn" onclick="loadData(true)">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Обновить
+            </button>
+          </div>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="searchInput" placeholder="Тренер, заменяющий, предмет, дата или чат..." oninput="render()" />
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="banner" id="errorBanner"></div>
+
+        <!-- Карточки статистики -->
+        <section class="stats">
+          <div class="stat-card open" onclick="setView('needed')">
+            <div>
+              <div class="stat-label">Открытые (ищем замену)</div>
+              <div class="stat-value" id="statOpen">—</div>
+            </div>
+            <div class="stat-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </div>
+          </div>
+          <div class="stat-card urgent" onclick="setView('urgent')">
+            <div>
+              <div class="stat-label">Срочные (&lt; 24 ч)</div>
+              <div class="stat-value" id="statUrgent">—</div>
+            </div>
+            <div class="stat-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+          </div>
+          <div class="stat-card closed" onclick="setView('found')">
+            <div>
+              <div class="stat-label">Замена найдена</div>
+              <div class="stat-value" id="statFound">—</div>
+            </div>
+            <div class="stat-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+          </div>
+          <div class="stat-card total" onclick="setView('all')">
+            <div>
+              <div class="stat-label">Всего записей</div>
+              <div class="stat-value" id="statTotal">—</div>
+            </div>
+            <div class="stat-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- Основная таблица -->
+        <section id="tableSection" class="card">
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th style="cursor:pointer;user-select:none;" onclick="toggleDateSort()" title="Нажмите, чтобы изменить сортировку по дате">
+                    Дата и время <span id="dateSortArrow" style="color:var(--accent);margin-left:4px;">↑</span>
+                  </th>
+                  <th>Тренер (нужна замена)</th>
+                  <th>Филиал / Предмет / Группа</th>
+                  <th>Кто взял замену</th>
+                  <th>Статус</th>
+                  <th>Действия</th>
+                </tr>
+              </thead>
+              <tbody id="tableBody">
+                <tr><td colspan="6" class="empty-state"><span class="spinner"></span>Загружаем...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Раздел аналитики «Кто сколько взял» -->
+        <section id="analyticsSection" class="analytics-grid" style="display:none;">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Преподаватели, взявшие замены</h3>
+              <span class="badge badge-purple" id="analyticsSubTotal">0</span>
+            </div>
+            <div class="rank-list" id="subRankList"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Кто закрывал заявки</h3>
+              <span class="badge badge-green" id="analyticsFinderTotal">0</span>
+            </div>
+            <div class="rank-list" id="finderRankList"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Модальное окно заявки / подбора / закрытия -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="modalTitle">Заявка на замену</h2>
+          <div class="page-sub" id="modalSubtitle"></div>
+        </div>
+        <button class="close-x" onclick="closeModal()">&times;</button>
+      </div>
+
+      <div class="info-grid" id="modalInfo"></div>
+      <div class="raw-msg" id="modalRawMsg"></div>
+
+      <div id="suggestionsSection">
+        <div class="section-title">
+          <span>Предложения свободных преподавателей (AlfaCRM)</span>
+          <button class="btn soft sm" id="reloadSugBtn" onclick="loadSuggestions(true)">Обновить подбор</button>
+        </div>
+        <div id="suggestionsBox" class="page-sub">Нажмите «Обновить подбор» для проверки свободных...</div>
+      </div>
+
+      <div id="closeFormSection">
+        <div class="section-title"><span>Отметить замену вручную</span></div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="subInput">Кто взял замену (Заменяющий тренер) *</label>
+            <input id="subInput" list="teachersDatalist" placeholder="Выберите или введите ФИО" />
+            <datalist id="teachersDatalist"></datalist>
+          </div>
+          <div class="form-field">
+            <label for="foundByInput">Кто закрыл / нашёл</label>
+            <input id="foundByInput" placeholder="Введите ваше имя" />
+          </div>
+          <div class="form-field">
+            <label for="foundByPhoneInput">Телефон закрывшего (необязательно)</label>
+            <input id="foundByPhoneInput" placeholder="+7..." />
+          </div>
+          <div class="form-field">
+            <label for="noteInput">Комментарий (необязательно)</label>
+            <input id="noteInput" placeholder="Например: Согласовано лично в Telegram" />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal()">Отмена</button>
+        <button class="btn" id="reopenBtn" style="display:none" onclick="reopenCurrent()">Вернуть в поиск</button>
+        <button class="btn primary" id="saveCloseBtn" onclick="submitClose()">Отметить как закрытую</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно авторизации -->
+  <div class="modal-backdrop" id="authBackdrop">
+    <div class="modal" style="max-width: 390px;">
+      <div class="modal-header">
+        <h2 class="modal-title">Вход в Newton</h2>
+      </div>
+      <div class="form-field">
+        <label for="authPassInput">Пароль</label>
+        <input id="authPassInput" type="password" placeholder="Введите пароль" onkeydown="if(event.key==='Enter')submitAuth()" />
+      </div>
+      <div id="authError" class="page-sub" style="color:#dc2626;margin-top:8px;"></div>
+      <div class="modal-footer">
+        <button class="btn primary" onclick="submitAuth()">Войти</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STATUS_NEEDED = 'Ищем замену';
+    const STATUS_FOUND = 'Замена найдена';
+    const STATUS_OTHER = 'Не замена';
+    const STATUS_CHECK = 'Проверить';
+
+    const VIEW_TITLES = {
+      needed: 'Ищем замену',
+      urgent: 'Срочные замены',
+      all: 'Обзор всех замен',
+      found: 'Замена найдена',
+      other: 'Проверить / Прочее',
+      analytics: 'Кто сколько взял',
+    };
+
+    let allRows = [];
+    let teachersList = [];
+    let currentView = 'needed';
+    let currentRow = null;
+    let authPassword = sessionStorage.getItem('web_password') || '';
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    async function api(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (authPassword) headers['x-web-password'] = authPassword;
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401) {
+        document.getElementById('authBackdrop').classList.add('open');
+        throw new Error('Требуется авторизация');
+      }
+      return res.json();
+    }
+
+    async function init() {
+      try {
+        const auth = await fetch('/api/auth/status').then(r => r.json());
+        if (auth.required && !authPassword) {
+          document.getElementById('authBackdrop').classList.add('open');
+          return;
+        }
+      } catch {}
+      const savedName = localStorage.getItem('newton_manager_name') || '';
+      if (savedName && savedName !== 'Менеджер' && savedName !== 'Менеджер (сайт)') {
+        document.getElementById('foundByInput').value = savedName;
+      } else {
+        document.getElementById('foundByInput').value = '';
+      }
+      await Promise.all([loadData(false), loadTeachers()]);
+    }
+
+    async function submitAuth() {
+      const pass = document.getElementById('authPassInput').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pass })
+      }).then(r => r.json());
+      if (!res.ok) {
+        document.getElementById('authError').textContent = res.error || 'Неверный пароль';
+        return;
+      }
+      authPassword = pass;
+      sessionStorage.setItem('web_password', pass);
+      document.getElementById('authBackdrop').classList.remove('open');
+      init();
+    }
+
+    async function loadTeachers() {
+      try {
+        const data = await api('/api/teachers');
+        if (data.ok && Array.isArray(data.teachers)) {
+          teachersList = data.teachers;
+          const dl = document.getElementById('teachersDatalist');
+          dl.innerHTML = teachersList.map(t => `<option value="${esc(t.name)}">${esc(t.subjects.join(', '))}</option>`).join('');
+        }
+      } catch {}
+    }
+
+    async function loadData(force = false) {
+      const btn = document.getElementById('refreshBtn');
+      const statusEl = document.getElementById('syncStatus');
+      const sideSync = document.getElementById('sidebarSync');
+      const banner = document.getElementById('errorBanner');
+      btn.disabled = true;
+      statusEl.textContent = 'Синхронизация с Google Таблицей...';
+      try {
+        const data = await api(`/api/replacements${force ? '?refresh=1' : ''}`);
+        if (!data.ok) {
+          banner.innerHTML = `<strong>Не удалось загрузить Google Таблицу:</strong> ${esc(data.error)}`;
+          banner.classList.add('show');
+          allRows = (data.fallbackOpen || []).map(r => ({ ...r, rowIndex: 0, status: r.status || STATUS_NEEDED }));
+          statusEl.textContent = 'Показаны локальные открытые заявки';
+          sideSync.textContent = 'Локальный режим';
+        } else {
+          banner.classList.remove('show');
+          allRows = data.rows || [];
+          const time = data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+          statusEl.textContent = `Google Таблица • ${allRows.length} записей${time ? ` • обновлено в ${time}` : ''}`;
+          sideSync.textContent = `Обновлено в ${time || 'только что'}`;
+        }
+        populateBranches();
+        populateDates();
+        updateStats();
+        render();
+        const needsWarm = allRows.some(r => r.status === STATUS_NEEDED && r.date && r.time && !r.suggestions);
+        if (needsWarm && !window._warmRetryScheduled) {
+          window._warmRetryScheduled = true;
+          setTimeout(() => { window._warmRetryScheduled = false; loadData(false); }, 4500);
+        }
+      } catch (e) {
+        statusEl.textContent = 'Ошибка загрузки';
+        banner.textContent = e.message;
+        banner.classList.add('show');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function populateBranches() {
+      const select = document.getElementById('branchFilter');
+      const prev = select.value;
+      const branches = [...new Set(allRows.map(r => (r.canonicalBranch || r.branch || '').trim()).filter(Boolean))].sort();
+      select.innerHTML = '<option value="">Все филиалы</option>' +
+        branches.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+      if (branches.includes(prev)) select.value = prev;
+    }
+
+    const MONTH_NAMES = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+    function populateDates() {
+      const select = document.getElementById('dateFilter');
+      const prev = select.value;
+      const months = new Map();
+      const dates = new Map();
+      for (const r of allRows) {
+        const m = String(r.date || '').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+        if (!m) continue;
+        const ymKey = `m:${m[3]}-${m[2]}`;
+        const ymLabel = `${MONTH_NAMES[Number(m[2]) - 1]} ${m[3]}`;
+        months.set(ymKey, ymLabel);
+        const dKey = `d:${m[1]}.${m[2]}.${m[3]}`;
+        dates.set(dKey, { label: `${m[1]}.${m[2]}.${m[3]}`, sort: Number(`${m[3]}${m[2]}${m[1]}`) });
+      }
+      const sortedMonths = [...months.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const sortedDates = [...dates.entries()].sort((a, b) => a[1].sort - b[1].sort);
+
+      let html = '<option value="">Все даты</option>';
+      if (sortedMonths.length) {
+        html += '<optgroup label="Месяц">' +
+          sortedMonths.map(([k, label]) => `<option value="${esc(k)}">${esc(label)}</option>`).join('') +
+          '</optgroup>';
+      }
+      if (sortedDates.length) {
+        html += '<optgroup label="Конкретная дата">' +
+          sortedDates.map(([k, info]) => `<option value="${esc(k)}">${esc(info.label)}</option>`).join('') +
+          '</optgroup>';
+      }
+      select.innerHTML = html;
+      if ([...select.options].some(o => o.value === prev)) select.value = prev;
+    }
+
+    function toggleDateSort() {
+      const sel = document.getElementById('sortSelect');
+      sel.value = sel.value === 'date_asc' ? 'date_desc' : 'date_asc';
+      render();
+    }
+
+    function matchesDateFilter(r, val) {
+      if (!val) return true;
+      const d = String(r.date || '').trim();
+      if (val.startsWith('d:')) return d === val.slice(2);
+      if (val.startsWith('m:')) {
+        const m = d.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+        return Boolean(m && `${m[3]}-${m[2]}` === val.slice(2));
+      }
+      return true;
+    }
+
+    function updateStats() {
+      const open = allRows.filter(r => r.status === STATUS_NEEDED);
+      const urgent = open.filter(r => r.isUrgent);
+      const found = allRows.filter(r => r.status === STATUS_FOUND);
+      document.getElementById('statOpen').textContent = open.length;
+      document.getElementById('statUrgent').textContent = urgent.length;
+      document.getElementById('statFound').textContent = found.length;
+      document.getElementById('statTotal').textContent = allRows.length;
+      document.getElementById('navOpenCount').textContent = open.length;
+      document.getElementById('navUrgentCount').textContent = urgent.length;
+      document.getElementById('navFoundCount').textContent = found.length;
+      document.getElementById('navAllCount').textContent = allRows.length;
+    }
+
+    function setView(view) {
+      currentView = view;
+      document.getElementById('pageTitle').textContent = VIEW_TITLES[view] || 'Замены';
+      document.querySelectorAll('.nav-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.view === view);
+      });
+      document.getElementById('sidebar').classList.remove('open');
+      render();
+    }
+
+    function statusBadge(r) {
+      if (r.status === STATUS_FOUND && !r.substitute && (r.confirmText || '').trim() === 'Дата прошла') {
+        return `<span class="badge badge-green">Дата прошла</span>`;
+      }
+      if (r.status === STATUS_FOUND) return `<span class="badge badge-green">${esc(r.status)}</span>`;
+      if (r.status === STATUS_NEEDED && r.isUrgent) return `<span class="badge badge-red">Срочно (&lt;24ч)</span>`;
+      if (r.status === STATUS_NEEDED) return `<span class="badge badge-amber">${esc(r.status)}</span>`;
+      if (r.status === STATUS_CHECK) return `<span class="badge badge-blue">${esc(r.status)}</span>`;
+      return `<span class="badge badge-gray">${esc(r.status || '—')}</span>`;
+    }
+
+    function render() {
+      const isAnalytics = currentView === 'analytics';
+      document.getElementById('tableSection').style.display = isAnalytics ? 'none' : 'block';
+      document.getElementById('analyticsSection').style.display = isAnalytics ? 'grid' : 'none';
+      if (isAnalytics) return renderAnalytics();
+      renderTable();
+    }
+
+    function renderAnalytics() {
+      const branch = document.getElementById('branchFilter').value;
+      const dateVal = document.getElementById('dateFilter').value;
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const closed = allRows.filter(r => {
+        if (r.status !== STATUS_FOUND) return false;
+        if (branch && (r.canonicalBranch || r.branch || '').trim() !== branch) return false;
+        if (!matchesDateFilter(r, dateVal)) return false;
+        if (q && ![r.substitute, r.foundBy, r.foundByPhone, r.trainer, r.subject, r.canonicalBranch].join(' ').toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const subMap = new Map();
+      const finderMap = new Map();
+      for (const r of closed) {
+        const sub = (r.substitute || '').trim() || 'Не указан';
+        if (!subMap.has(sub)) subMap.set(sub, { count: 0, dates: [] });
+        subMap.get(sub).count++;
+        if (r.date) subMap.get(sub).dates.push(r.date);
+
+        const finder = (r.foundBy || '').trim() || 'Не указан';
+        finderMap.set(finder, (finderMap.get(finder) || 0) + 1);
+      }
+
+      const subSorted = [...subMap.entries()].sort((a, b) => b[1].count - a[1].count);
+      const finderSorted = [...finderMap.entries()].sort((a, b) => b[1] - a[1]);
+
+      document.getElementById('analyticsSubTotal').textContent = `${closed.length} замен`;
+      document.getElementById('analyticsFinderTotal').textContent = `${finderSorted.length} чел.`;
+
+      document.getElementById('subRankList').innerHTML = subSorted.length
+        ? subSorted.map(([name, info], i) => `
+          <div class="rank-row">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <span class="rank-num">${i + 1}</span>
+              <div>
+                <div class="cell-main">${esc(name)}</div>
+                <div class="cell-sub">Даты: ${esc(info.dates.slice(0, 5).join(', ') || '—')}</div>
+              </div>
+            </div>
+            <span class="badge badge-purple">${info.count}</span>
+          </div>`).join('')
+        : '<div class="empty-state">Нет закрытых замен</div>';
+
+      document.getElementById('finderRankList').innerHTML = finderSorted.length
+        ? finderSorted.map(([name, count], i) => `
+          <div class="rank-row">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span class="rank-num">${i + 1}</span>
+              <div class="cell-main">${esc(name)}</div>
+            </div>
+            <span class="badge badge-green">${count}</span>
+          </div>`).join('')
+        : '<div class="empty-state">Нет данных</div>';
+    }
+
+    function renderTable() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const branch = document.getElementById('branchFilter').value;
+      const dateVal = document.getElementById('dateFilter').value;
+
+      const filtered = allRows.filter(r => {
+        if (currentView === 'needed' && r.status !== STATUS_NEEDED) return false;
+        if (currentView === 'urgent' && !(r.status === STATUS_NEEDED && r.isUrgent)) return false;
+        if (currentView === 'found' && r.status !== STATUS_FOUND) return false;
+        if (currentView === 'other' && r.status !== STATUS_OTHER && r.status !== STATUS_CHECK) return false;
+        if (branch && (r.canonicalBranch || r.branch || '').trim() !== branch) return false;
+        if (!matchesDateFilter(r, dateVal)) return false;
+        if (q) {
+          const hay = [r.trainer, r.substitute, r.subject, r.branch, r.canonicalBranch, r.group, r.date, r.chat, r.foundBy, r.foundByPhone, r.searchedBy]
+            .join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const sortBy = document.getElementById('sortSelect').value;
+      const arrow = document.getElementById('dateSortArrow');
+      if (arrow) arrow.textContent = sortBy === 'date_asc' ? '↑' : (sortBy === 'date_desc' ? '↓' : '↕');
+      if (sortBy === 'date_asc' || sortBy === 'date_desc') {
+        filtered.sort((a, b) => {
+          const ta = a.startTs ?? null;
+          const tb = b.startTs ?? null;
+          if (ta === null && tb === null) return 0;
+          if (ta === null) return 1;
+          if (tb === null) return -1;
+          return sortBy === 'date_asc' ? ta - tb : tb - ta;
+        });
+      }
+
+      const tbody = document.getElementById('tableBody');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">По выбранным фильтрам записей нет</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const rowClass = r.status === STATUS_FOUND ? 'row-found'
+          : (r.status === STATUS_NEEDED && r.isUrgent ? 'row-urgent'
+          : (r.status === STATUS_NEEDED ? 'row-open' : ''));
+        const rowId = allRows.indexOf(r);
+        const isOpen = r.status === STATUS_NEEDED;
+
+        return `<tr class="${rowClass}">
+          <td>
+            <div class="cell-main">${esc(r.date || '—')}</div>
+            <div class="cell-sub">${esc(r.time || 'Время не указано')}</div>
+            <div class="cell-sub">Получено: ${esc(r.receivedAt || '—')}</div>
+          </td>
+          <td>
+            <div class="cell-main">${esc(r.trainer || 'Не указан')}</div>
+            <div class="cell-sub">${esc(r.chat || '')}${r.searchedBy ? ` • ${esc(r.searchedBy)}` : ''}</div>
+            ${r.reason ? `<div class="cell-sub">Причина: ${esc(r.reason)}</div>` : ''}
+          </td>
+          <td>
+            <div class="cell-main">${esc(r.canonicalBranch || r.branch || 'Филиал не указан')}</div>
+            <div class="cell-sub">${esc([r.subject, r.group].filter(Boolean).join(' • ') || '—')}</div>
+          </td>
+          <td>
+            ${r.substitute
+              ? `<div class="cell-main">${esc(r.substitute)}</div>
+                 <div class="cell-sub">${r.foundBy ? `Нашёл: ${esc(r.foundBy)}` : ''}${r.foundByPhone ? ` • <a href="tel:${esc(r.foundByPhone)}" style="color:var(--accent);text-decoration:none;font-weight:600;">${esc(r.foundByPhone)}</a>` : ''}${r.updatedAt ? ` • ${esc(r.updatedAt)}` : ''}</div>`
+              : ((r.confirmText || '').trim() === 'Дата прошла'
+                  ? `<span class="cell-sub" style="color:#059669;font-weight:600;">Дата прошла</span>`
+                  : (isOpen && r.suggestions
+                      ? `<span class="badge ${r.suggestions.free?.length ? 'badge-purple' : 'badge-gray'}">${r.suggestions.free?.length ? `Свободны: ${r.suggestions.free.length}` : (r.suggestions.error ? 'Нужно проверить' : 'Свободных нет')}</span>`
+                      : '<span class="cell-sub">Пока не назначен</span>'))}
+          </td>
+          <td>${statusBadge(r)}</td>
+          <td>
+            <div class="actions-cell">
+              ${isOpen
+                ? `<button class="btn primary sm" onclick="openModal(${rowId}, true)">Предложения${r.suggestions?.free?.length ? ` (${r.suggestions.free.length})` : ''}</button>
+                   <button class="btn success sm" onclick="openModal(${rowId}, false)">Закрыть</button>`
+                : `<button class="btn sm" onclick="openModal(${rowId}, false)">Подробнее</button>`}
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openModal(idx, autoSuggest) {
+      const r = allRows[idx];
+      if (!r) return;
+      currentRow = r;
+
+      document.getElementById('modalTitle').textContent =
+        r.status === STATUS_NEEDED ? 'Подбор и закрытие замены' : 'Карточка замены';
+      document.getElementById('modalSubtitle').textContent =
+        `${r.chat || 'Чат'} • Получено: ${r.receivedAt || '—'}`;
+
+      document.getElementById('modalInfo').innerHTML = `
+        <div class="info-item"><label>Тренер</label><span>${esc(r.trainer || '—')}</span></div>
+        <div class="info-item"><label>Дата и время</label><span>${esc([r.date, r.time].filter(Boolean).join(' ') || '—')}</span></div>
+        <div class="info-item"><label>Филиал</label><span>${esc(r.canonicalBranch || r.branch || '—')}</span></div>
+        <div class="info-item"><label>Предмет / Группа</label><span>${esc([r.subject, r.group].filter(Boolean).join(' / ') || '—')}</span></div>
+        <div class="info-item"><label>Заменяющий</label><span>${esc(r.substitute || 'Не назначен')}</span></div>
+        <div class="info-item"><label>Кто нашёл</label><span>${esc(r.foundBy || '—')}${r.foundByPhone ? ` (${esc(r.foundByPhone)})` : ''}</span></div>
+      `;
+
+      const rawParts = [];
+      if (r.requestText) rawParts.push('Заявка:\n' + r.requestText);
+      if (r.confirmText) rawParts.push('Подтверждение:\n' + r.confirmText);
+      document.getElementById('modalRawMsg').textContent = rawParts.join('\n\n') || 'Текст сообщения отсутствует';
+
+      document.getElementById('subInput').value = r.substitute || '';
+      document.getElementById('foundByPhoneInput').value = r.foundByPhone || '';
+      document.getElementById('noteInput').value = '';
+      document.getElementById('reopenBtn').style.display = r.status === STATUS_FOUND ? 'inline-flex' : 'none';
+      document.getElementById('saveCloseBtn').textContent =
+        r.status === STATUS_FOUND ? 'Обновить заменяющего' : 'Отметить как закрытую';
+
+      const sugSection = document.getElementById('suggestionsSection');
+      sugSection.style.display = r.status === STATUS_NEEDED ? 'block' : 'none';
+      if (r.status === STATUS_NEEDED && r.suggestions) {
+        renderSuggestions(r.suggestions);
+      } else {
+        document.getElementById('suggestionsBox').innerHTML =
+          '<div class="page-sub">Нажмите «Обновить подбор», чтобы проверить свободных учителей в AlfaCRM.</div>';
+      }
+
+      document.getElementById('modalBackdrop').classList.add('open');
+      if (autoSuggest && r.status === STATUS_NEEDED && !r.suggestions) {
+        loadSuggestions(false);
+      }
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+      currentRow = null;
+    }
+
+    function renderSuggestions(res) {
+      const box = document.getElementById('suggestionsBox');
+      if (!res) return;
+      if (res.ok === false && res.error) {
+        box.innerHTML = `<div class="page-sub" style="color:#dc2626;">${esc(res.error)}</div>`;
+        return;
+      }
+      let html = '';
+      const metaParts = [];
+      if (res.subjects?.length) metaParts.push(`Предмет: <b>${esc(res.subjects.join(', '))}</b>`);
+      if (res.language) metaParts.push(`Язык: <b>${esc(res.language)}</b>`);
+      if (res.cachedAt) metaParts.push(`Проверено: ${new Date(res.cachedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`);
+      if (res.noLessonsInAlfa) metaParts.push('<i>В AlfaCRM на эту дату нет уроков</i>');
+      if (metaParts.length) {
+        html += `<div class="page-sub" style="margin-bottom:10px;">${metaParts.join(' • ')}</div>`;
+      }
+      if (res.error) {
+        html += `<div class="page-sub" style="color:#d97706;margin-bottom:10px;">${esc(res.error)}</div>`;
+      }
+      if (res.free?.length) {
+        html += '<div class="suggestions-list">' + res.free.map(t => `
+          <div class="teacher-card">
+            <div>
+              <div class="teacher-name">${esc(t.name)}</div>
+              <div class="teacher-meta">${esc(t.phone || 'Телефон не указан')}</div>
+              <div class="teacher-meta">${esc((t.subjects || []).join(', '))}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn soft sm" onclick="pickSubstitute('${esc(t.name).replace(/'/g, "\\'")}')">Выбрать</button>
+              <button class="btn primary sm" onclick="pickAndClose('${esc(t.name).replace(/'/g, "\\'")}')">Назначить</button>
+            </div>
+          </div>
+        `).join('') + '</div>';
+      } else if (!res.error) {
+        html += `<div class="page-sub" style="margin-bottom:10px;">Свободных преподавателей не найдено (подходящих по предмету: ${res.totalCandidates || 0}).</div>`;
+      }
+      if (res.unknown?.length) {
+        html += `<div class="page-sub">Не найдены в AlfaCRM (проверить вручную): ${esc(res.unknown.map(t => t.name).join(', '))}</div>`;
+      }
+      box.innerHTML = html;
+    }
+
+    async function loadSuggestions(force = false) {
+      if (!currentRow) return;
+      const box = document.getElementById('suggestionsBox');
+      const btn = document.getElementById('reloadSugBtn');
+      btn.disabled = true;
+      box.innerHTML = '<div class="page-sub"><span class="spinner"></span>Проверяю расписание в AlfaCRM и таблицу учителей...</div>';
+
+      try {
+        const res = await api('/api/suggestions', {
+          method: 'POST',
+          body: JSON.stringify({ ...currentRow, force }),
+        });
+        currentRow.suggestions = res;
+        renderSuggestions(res);
+        renderTable();
+      } catch (e) {
+        box.innerHTML = `<div class="page-sub" style="color:#dc2626;">Ошибка: ${esc(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function pickSubstitute(name) {
+      document.getElementById('subInput').value = name;
+      document.getElementById('subInput').focus();
+    }
+
+    async function pickAndClose(name) {
+      document.getElementById('subInput').value = name;
+      await submitClose();
+    }
+
+    async function submitClose() {
+      if (!currentRow) return;
+      const substitute = document.getElementById('subInput').value.trim();
+      const foundBy = document.getElementById('foundByInput').value.trim();
+      const foundByPhone = document.getElementById('foundByPhoneInput').value.trim();
+      const note = document.getElementById('noteInput').value.trim();
+      if (!substitute) {
+        showToast('Укажите, кто взял замену');
+        document.getElementById('subInput').focus();
+        return;
+      }
+      if (foundBy) localStorage.setItem('newton_manager_name', foundBy);
+
+      const btn = document.getElementById('saveCloseBtn');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/replacements/close', {
+          method: 'POST',
+          body: JSON.stringify({
+            rowIndex: currentRow.rowIndex,
+            key: currentRow.key,
+            substitute,
+            foundBy,
+            foundByPhone,
+            note,
+          }),
+        });
+        if (!res.ok) throw new Error(res.error || 'Не удалось обновить таблицу');
+        showToast(`Замена закрыта: ${substitute}`);
+        closeModal();
+        await loadData(true);
+      } catch (e) {
+        showToast('Ошибка: ' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function reopenCurrent() {
+      if (!currentRow) return;
+      const btn = document.getElementById('reopenBtn');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/replacements/reopen', {
+          method: 'POST',
+          body: JSON.stringify({
+            rowIndex: currentRow.rowIndex,
+            key: currentRow.key,
+          }),
+        });
+        if (!res.ok) throw new Error(res.error || 'Не удалось вернуть в поиск');
+        showToast('Заявка возвращена в поиск');
+        closeModal();
+        await loadData(true);
+      } catch (e) {
+        showToast('Ошибка: ' + e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeModal();
+    });
+
+    init();
+  </script>
+</body>
+</html>
